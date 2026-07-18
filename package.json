@@ -1,0 +1,15 @@
+{
+  "name": "crawler-server",
+  "version": "1.0.0",
+  "description": "수동 트리거식 범용 크롤링 서버 (프로바이더 확장형)",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
