@@ -11,6 +11,11 @@ services:
       # 프로바이더별 API 키 — 값은 대시보드에서 직접 입력 (sync:false)
       - key: KIPRIS_KEY
         sync: false
+      # 네이버 검색 API (블로그 등) — Client ID / Secret 2개
+      - key: NAVER_CLIENT_ID
+        sync: false
+      - key: NAVER_CLIENT_SECRET
+        sync: false
       # 공개 URL 보호용 토큰 (선택). 설정하면 호출 시 토큰 필요.
       - key: ACCESS_TOKEN
         sync: false

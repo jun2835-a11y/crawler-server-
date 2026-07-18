@@ -5,7 +5,8 @@
 // 끝. 서버 코드는 건드릴 필요 없음.
 
 import kipris from "./kipris.js";
+import naverBlog from "./naver-blog.js";
 
-const list = [kipris];
+const list = [kipris, naverBlog];
 
 export const providers = Object.fromEntries(list.map((p) => [p.id, p]));
