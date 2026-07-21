@@ -6,6 +6,7 @@
 
 import express from "express";
 import { providers } from "./providers/index.js";
+import { analyze } from "./analyze.js";
 
 const app = express();
 app.use(express.json({ limit: "2mb" }));
@@ -108,6 +109,20 @@ app.get("/api/crawl/:provider", guard, async (req, res) => {
 // ── 간단한 수동 트리거 UI ──
 app.get("/", (req, res) => res.type("html").send(HTML));
 
+// ── LLM 분석 (POST): 수집 결과 + 자연어 요청 → Claude 답변 ──
+app.get("/api/analyze/status", (req, res) => {
+  res.json({ hasKey: !!process.env.ANTHROPIC_API_KEY });
+});
+
+app.post("/api/analyze", guard, async (req, res) => {
+  try {
+    const { items, instruction, columns } = req.body || {};
+    res.json(await analyze({ items, instruction, columns }));
+  } catch (e) {
+    res.status(500).json({ error: String(e.message || e) });
+  }
+});
+
 app.listen(PORT, () => console.log(`crawler-server listening on :${PORT}`));
 
 const HTML = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
@@ -144,6 +159,14 @@ const HTML = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 
 <div id="status"></div>
 <div id="result"></div>
+
+<fieldset id="analyzeBox">
+  <label>LLM 분석 (Claude) — 위에서 크롤링한 결과를 대상으로 질문/작업 요청</label>
+  <textarea id="instruction" rows="3" placeholder="예: 우리가 '음성인식 기반 주문 시스템' 특허를 출원하려 하는데, 위 검색 결과에 이미 유사한 내용이 있는지 확인해줘." style="width:100%;padding:8px 10px;border:1px solid #8886;border-radius:8px;background:transparent;color:inherit;font-size:14px;font-family:inherit"></textarea>
+  <button id="analyze">분석 실행</button>
+  <div id="analyzeStatus" class="sub" style="margin-top:10px"></div>
+  <div id="answer" style="white-space:pre-wrap;font-size:14px;line-height:1.6;margin-top:8px"></div>
+</fieldset>
 
 <script>
 let PROVIDERS = [];
@@ -215,6 +238,32 @@ $("#csv").onclick = () => {
   window.location = \`/api/crawl/\${provider}?\${qs.toString()}\`;
 };
 
+$("#analyze").onclick = async () => {
+  const items = window.__items;
+  if (!items || !items.length) { $("#analyzeStatus").textContent = "먼저 위에서 크롤링을 실행해 데이터를 수집하세요."; return; }
+  const instruction = $("#instruction").value.trim();
+  if (!instruction) { $("#analyzeStatus").textContent = "요청 내용을 입력하세요."; return; }
+  $("#analyzeStatus").textContent = "분석 중… (데이터가 많으면 수십 초 걸릴 수 있습니다)";
+  $("#answer").textContent = "";
+  try {
+    const headers = { "Content-Type": "application/json" };
+    if (token()) headers["x-access-token"] = token();
+    const r = await fetch("/api/analyze", { method: "POST", headers, body: JSON.stringify({ items, instruction }) });
+    const data = await r.json();
+    if (data.error) { $("#analyzeStatus").textContent = "❌ " + data.error; if (r.status===401) $("#tokenWrap").style.display="block"; return; }
+    $("#analyzeStatus").textContent = \`✅ \${data.model} · \${data.rowsUsed}/\${data.totalRows}건 분석\${data.truncated?" (데이터 상한 초과분은 제외됨)":""}\`;
+    $("#answer").textContent = data.answer;
+  } catch (e) { $("#analyzeStatus").textContent = "❌ " + e; }
+};
+
+async function checkAnalyzeKey() {
+  try {
+    const s = await (await fetch("/api/analyze/status")).json();
+    if (!s.hasKey) $("#analyzeStatus").textContent = "⚠️ 환경변수 ANTHROPIC_API_KEY 가 설정되지 않았습니다. Render 대시보드에 넣어주세요.";
+  } catch {}
+}
+
 load();
+checkAnalyzeKey();
 </script>
 </body></html>`;
